@@ -1,0 +1,76 @@
+
+name: Build CHROMA Android APK
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Extract CHROMA Project
+        run: |
+          mkdir -p chroma-source
+          unzip -q chroma-puzzle-app-development.zip -d chroma-source
+
+          test -f chroma-source/package.json
+          test -f chroma-source/package-lock.json
+          test -f chroma-source/index.html
+          test -f chroma-source/src/main.tsx
+          test -f chroma-source/vite.config.ts
+
+      - name: Install Dependencies
+        working-directory: chroma-source
+        run: npm ci
+
+      - name: Build CHROMA Web App
+        working-directory: chroma-source
+        run: |
+          npm run build
+          test -f dist/index.html
+
+      - name: Install Capacitor
+        working-directory: chroma-source
+        run: |
+          npm install @capacitor/core @capacitor/cli @capacitor/android
+
+      - name: Create Android Project
+        working-directory: chroma-source
+        run: |
+          npx cap init CHROMA com.zx4xe.chroma --web-dir=dist
+          npx cap add android
+          npx cap sync android
+
+      - name: Set Android App Name
+        working-directory: chroma-source
+        run: |
+          sed -i 's|<string name="app_name">.*</string>|<string name="app_name">CHROMA</string>|' \
+            android/app/src/main/res/values/strings.xml
+
+      - name: Build Debug APK
+        working-directory: chroma-source/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload CHROMA APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: CHROMA-Android-APK
+          path: chroma-source/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
